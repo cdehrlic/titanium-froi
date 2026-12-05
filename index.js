@@ -2315,6 +2315,7 @@ app.get('/resources/workers-comp-audit', sendPage('guide-workers-comp-audit.html
 app.get('/resources/ny-workers-comp-rate-cut-2026', sendPage('post-ny-workers-comp-rate-cut-2026.html'));
 app.get('/resources/ny-curbelo-oral-notice-crane-claim', sendPage('post-ny-curbelo-oral-notice-crane-claim.html'));
 app.get('/resources/ny-section-21a-medical-payments-without-liability', sendPage('post-ny-section-21a-medical-payments-without-liability.html'));
+app.get('/resources/ny-medical-fee-schedules-adopted', sendPage('post-ny-medical-fee-schedules-adopted.html'));
 app.get('/resources/surveillance-playbook', sendPage('post-surveillance-playbook.html'));
 app.get('/resources/section-32-settlement-guide', sendPage('post-section32-settlements.html'));
 app.get('/resources/contractor-test', sendPage('post-contractor-test.html'));
