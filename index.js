@@ -2319,6 +2319,7 @@ app.get('/resources/ny-medical-fee-schedules-adopted', sendPage('post-ny-medical
 app.get('/resources/ny-alba-settlement-claims-deadline-extended', sendPage('post-ny-alba-settlement-claims-deadline-extended.html'));
 app.get('/resources/ny-hochul-vetoes-nonschedule-award-death-bill', sendPage('post-ny-hochul-vetoes-nonschedule-award-death-bill.html'));
 app.get('/resources/ny-sullivan-carrier-joined-late-due-process', sendPage('post-ny-sullivan-carrier-joined-late-due-process.html'));
+app.get('/resources/ny-franklin-occupational-disease-date-of-disablement', sendPage('post-ny-franklin-occupational-disease-date-of-disablement.html'));
 app.get('/resources/surveillance-playbook', sendPage('post-surveillance-playbook.html'));
 app.get('/resources/section-32-settlement-guide', sendPage('post-section32-settlements.html'));
 app.get('/resources/contractor-test', sendPage('post-contractor-test.html'));
