@@ -100,10 +100,12 @@ function viewTasks(){
   const t=today(),wk=addDays(t,7);
   let L=S.tasks.filter(x=>!x.done&&(!S.who||x.assignee===S.who));
   L.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+  const D=S.tasks.filter(x=>x.done&&(!S.who||x.assignee===S.who)).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   const G=[['Overdue',x=>x.due&&x.due<t],['Today',x=>x.due===t],['Next 7 days',x=>x.due>t&&x.due<=wk],['Later',x=>x.due>wk],['No due date',x=>!x.due]];
-  $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Open tasks</h1>
+  $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Tasks</h1>
   <select id="who" aria-label="Assignee filter"><option value="">Everyone</option>${S.settings.team.map(p=>`<option ${p===S.who?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
-  ${L.length?G.map(([g,f])=>{const T=L.filter(f);return T.length?`<div class="grp">${g} · ${T.length}</div>`+T.map(taskRow).join(''):''}).join(''):'<div class="empty">Nothing open. Nice.</div>'}`;
+  ${L.length?G.map(([g,f])=>{const T=L.filter(f);return T.length?`<div class="grp">${g} · ${T.length}</div>`+T.map(taskRow).join(''):''}).join(''):'<div class="empty">Nothing open. Nice.</div>'}
+  ${D.length?`<div class="grp">Completed · ${D.length}</div>`+D.map(x=>taskRow(x)).join(''):''}`;
   $('#who').onchange=e=>{S.who=e.target.value;render(true)};
   bindTasks();
 }
