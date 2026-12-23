@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompShield Claims</title>
+<meta name="robots" content="noindex"><link rel="icon" href="/compshield-logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161d);--ink:light-dark(#18222d,#e6ebf0);--mute:light-dark(#5b6673,#9aa6b2);--line:light-dark(#dfe4ea,#26313d);--card:light-dark(#f1f6fc,#17202a);--navy:#3570d4;--acc:light-dark(#3570d4,#7aa9f2);--red:light-dark(#b93227,#ff8a7d);--head:light-dark(#e6eff9,#15202e);--ok:light-dark(#2f7d4f,#5cc489)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+textarea{min-height:110px;resize:vertical}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 14px;min-height:40px;font-weight:500}
+button.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+button.acc{background:#3570d4;color:#fff;border-color:#3570d4}button.del{background:#b93227;color:#fff;border-color:#b93227}h1,h2,h3,.stat strong,header b{font-family:Outfit,Inter,sans-serif}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.mute{color:var(--mute)}.small{font-size:13px}
+.chip{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.chip.Open{background:#dbe9f7;color:#1c4f80;border-color:#dbe9f7}.chip.Denied{background:#fde4d3;color:#9a3d0b;border-color:#fde4d3}.chip.Litigated{background:#efe0f7;color:#5e2c80;border-color:#efe0f7}.chip.Settled,.chip.Closed{background:#e3efe7;color:#2c6040;border-color:#e3efe7}
+.over{color:var(--red);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--head);color:var(--ink);border-bottom:1px solid var(--line)}header b{display:flex;gap:9px;align-items:center}
+header .wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-top:14px;padding-bottom:14px}
+header b{font-size:19px;letter-spacing:.2px}
+header nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+header nav a{color:var(--mute);text-decoration:none;padding:8px 12px;border-radius:8px;font-weight:500}
+header nav a.on{background:#3570d4;color:#fff}
+</style>
+<header><div class="wrap"><b><svg width="26" height="30" viewBox="0 0 30 34" aria-hidden="true"><path d="M15 2 27 7V16C27 24 21.5 29.5 15 32 8.5 29.5 3 24 3 16V7Z" fill="#3570d4"/><path d="M10 17l3.5 3.5 7-7.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>CompShield Claims</b><nav id="nav"><a href="#claims">Claims</a><a href="#tasks">Tasks</a><a href="#billing">Billing</a><a href="#settings">Settings</a><a href="#" id="logout">Log out</a></nav></div></header>
+
+<style>
+#view{padding:22px 18px 60px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.stat{background:var(--card);border-radius:12px;padding:14px 16px}
+.stat strong{display:block;font-size:30px;line-height:1.1}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.bar input{flex:1 1 220px;width:auto}
+.bar select{width:auto}
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);text-decoration:none}
+.row:hover{background:var(--card)}
+.row .t{font-weight:600}
+@media(max-width:700px){.row{grid-template-columns:minmax(0,1fr) auto}.row .hide{display:none}}
+.empty{padding:30px;text-align:center;color:var(--mute);background:var(--card);border-radius:12px}
+.band{background:var(--card);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.band h1{font-size:30px;line-height:1.1;margin:0 0 6px}
+.mailbox{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.mailbox code{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;overflow-wrap:anywhere}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{border:0;background:none;border-radius:0;border-bottom:3px solid transparent;padding:10px 14px;flex:none}
+.tabs button.on{border-bottom-color:var(--acc);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:2px 20px}
+.kv{padding:8px 0;border-bottom:1px solid var(--line)}
+.kv span{display:block;font-size:12px;color:var(--mute)}
+.facts{white-space:pre-wrap;background:var(--card);border-radius:10px;padding:12px 14px;margin-top:14px}
+.task{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.task input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:2px}
+.task .grow{flex:1}
+.task.done .ttl{text-decoration:line-through;color:var(--mute)}
+.x{border:0;background:none;color:var(--mute);min-height:32px;padding:4px 8px}
+.addt{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-bottom:10px}
+@media(max-width:700px){.addt{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.addt input:first-child{grid-column:1/-1}}
+.act{padding:12px 0;border-bottom:1px solid var(--line)}
+.act .body{white-space:pre-wrap;margin-top:6px;max-height:220px;overflow:auto}
+.out{white-space:pre-wrap;background:var(--card);border-radius:10px;padding:14px 16px;margin-top:12px;min-height:40px}
+h2{font-size:18px;margin:22px 0 8px}
+.grp{font-size:13px;font-weight:600;color:var(--mute);margin:18px 0 2px}
+</style>
+<main class="wrap" id="view"><p class="mute">Loading claims…</p></main>
+
+<style>
+#ov{position:fixed;inset:0;background:rgba(10,16,24,.55);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:9}
+#ov.on{display:flex}
+#dlg{background:var(--bg);border-radius:14px;max-width:760px;width:100%;padding:20px}
+#dlg h3{margin:0 0 14px;font-size:20px}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px}
+.fg label{font-size:13px;color:var(--mute);display:block}
+.fg .full{grid-column:1/-1}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:10;max-width:90vw}
+</style>
+<div id="ov"><div id="dlg" role="dialog" aria-modal="true"></div></div>
+<div id="toast"></div>
+
+<script src="/cs-claims.js"></script>
+</body>
+</html>

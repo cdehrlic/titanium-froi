@@ -77,10 +77,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// CompShield private claims app (login required). Stays off until its CS_* variables are set.
+app.use(require('./.cs-app/server.js')(isCSHost));
+
 // Serve static files from current directory.
 // index:false so "/" falls through to our explicit home.html route (below)
 // instead of express.static auto-serving index.html.
-app.use(express.static(__dirname, { index: false }));
+// dotfiles:'ignore' keeps dot-folders (.cs-app, .git) from being served.
+app.use(express.static(__dirname, { index: false, dotfiles: 'ignore' }));
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 25 * 1024 * 1024, files: 25 } });
