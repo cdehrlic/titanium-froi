@@ -2335,6 +2335,7 @@ app.get('/resources/ny-labor-market-attachment-bill-hochul', sendPage('post-ny-l
 app.get('/resources/ny-miles-occupational-disease-medical-history', sendPage('post-ny-miles-occupational-disease-medical-history.html'));
 app.get('/resources/mod-self-check', sendPage('post-mod-self-check.html'));
 app.get('/resources/faq', sendPage('post-faq.html'));
+app.get('/resources/ny-hochul-vetoes-labor-market-attachment-bill', sendPage('post-ny-hochul-vetoes-labor-market-attachment-bill.html'));
 app.get('/report', (req, res) => res.sendFile(path.join(__dirname, isCSHost(req) ? 'cs-report.html' : 'index.html')));
 app.get('/portal', (req, res) => res.sendFile(path.join(__dirname, isCSHost(req) ? 'cs-portal.html' : 'portal.html')));
 app.get('/livewell', (req, res) => res.sendFile(path.join(__dirname, 'livewell-portal.html')));
