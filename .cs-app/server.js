@@ -13,7 +13,7 @@ const multer = require('multer');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
-const COLS = ['claims', 'tasks', 'notes', 'time', 'settings'];
+const COLS = ['claims', 'tasks', 'notes', 'time', 'settings', 'contacts'];
 const COOKIE = '__Host-cs_session';
 const HOURS = 12;
 // Authenticator step paused 2026-12-22 at the owner's request (his app would not accept the code).
@@ -163,7 +163,7 @@ module.exports = function csApp(isCSHost) {
     try {
       await c.query('BEGIN');
       if (col === 'claims') {
-        await c.query("DELETE FROM cs_docs WHERE col IN ('tasks','notes','time') AND data->>'claimId'=$1", [id]);
+        await c.query("DELETE FROM cs_docs WHERE col IN ('tasks','notes','time','contacts') AND data->>'claimId'=$1", [id]);
         await c.query('DELETE FROM cs_files WHERE claim_id=$1', [id]);
       }
       await c.query('DELETE FROM cs_docs WHERE col=$1 AND id=$2', [col, id]);
