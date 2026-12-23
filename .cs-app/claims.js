@@ -28,7 +28,7 @@ const fmt=d=>d?new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',da
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3200)};
 
 let db=null,sample=null;
-const S={claims:[],tasks:[],notes:[],time:[],contacts:[],files:[],settings:{baseEmail:'info@comp-shield.com',team:['Chad'],rate:0},got:{},tab:'overview',q:'',status:'Active',who:'',sum:{},ask:{},feed:'All',cal:'',groupby:false};
+const S={claims:[],tasks:[],notes:[],time:[],contacts:[],files:[],settings:{baseEmail:'info@comp-shield.com',team:['Chad'],rate:0},got:{},tab:'overview',q:'',status:'Active',who:'',sum:{},ask:{},feed:'All',cal:'',groupby:false,tshow:'All',tduef:'Any'};
 
 const PHASES=['New','Intake','Investigation','Active','Litigation','Settlement','Monitoring','Closed','Archived'];
 const F=[['claimant','Claimant'],['claimNo','Carrier claim #'],['wcbNo','WCB / board #'],['client','Client / employer'],['carrier','Carrier / TPA'],['adjuster','Adjuster'],['adjContact','Adjuster email / phone'],['state','Jurisdiction'],['doi','Date of injury','date'],['injury','Injury / body parts'],['type','Claim type',['Lost time','Medical only','GL','Other']],['status','Status',['Open','Denied','Litigated','Settled','Closed']],['phase','Phase',PHASES],['attorney','Claimant attorney'],['defense','Defense counsel'],['hearing','Next hearing','date'],['handler','Handler','team'],['indPaid','Indemnity paid ($)','money'],['medPaid','Medical paid ($)','money'],['indRes','Indemnity reserve remaining ($)','money'],['medRes','Medical reserve remaining ($)','money'],['rate','Hourly rate ($, blank = default)','money'],['emailTag','Email tag (defaults to claim #)']];
@@ -53,6 +53,8 @@ function render(force){
   pend=false;
   const h=location.hash.slice(1)||'claims';
   document.querySelectorAll('#nav a:not(#logout)').forEach(x=>x.classList.toggle('on',x.getAttribute('href')==='#'+(h.startsWith('c-')?'claims':h)));
+  const odN=S.tasks.filter(x=>!x.done&&x.due&&x.due<today()).length,ta=document.querySelector('#nav a[href="#tasks"]');
+  if(ta)ta.textContent='Tasks'+(odN?' ('+odN+' overdue)':'');
   if(!db){$('#view').innerHTML='<p class="mute">Connecting to the claims database…</p>';return}
   if(h.startsWith('c-'))return viewClaim(h.slice(2));
   if(h==='tasks')return viewTasks();
@@ -71,6 +73,12 @@ function viewList(){
   const ot=S.tasks.filter(x=>!x.done);
   const overdue=ot.filter(x=>x.due&&x.due<t).length,dueWeek=ot.filter(x=>x.due&&x.due>=t&&x.due<=addDays(t,7)).length;
   const hear=S.claims.filter(c=>c.hearing&&c.hearing>=t&&c.hearing<=addDays(t,30)).length;
+  const odC=[...new Set(ot.filter(x=>x.due&&x.due<t).map(x=>x.claimId))].map(claimById).filter(Boolean);
+  const soonH=S.claims.filter(c=>ACTIVE.includes(c.status)&&c.hearing&&c.hearing>=t&&c.hearing<=addDays(t,7));
+  const stale=open.map(c=>{const lastAct=Math.max(c.updated||0,c.created||0,...cNotes(c.id).map(n=>n.created||0),...cTasks(c.id).map(x=>x.created||0));return{c,days:Math.floor((Date.now()-lastAct)/864e5)}}).filter(x=>x.days>=14);
+  const att=[...odC.map(c=>`<div><a href="#c-${esc(c.id)}">${esc(c.claimant||'Claim')}</a> <span class="over">has overdue tasks</span></div>`),
+    ...soonH.map(c=>`<div><a href="#c-${esc(c.id)}">${esc(c.claimant||'Claim')}</a> <span>hearing ${esc(fmt(c.hearing))}</span></div>`),
+    ...stale.map(x=>`<div><a href="#c-${esc(x.c.id)}">${esc(x.c.claimant||'Claim')}</a> <span class="mute">no activity in ${x.days} days</span></div>`)];
   $('#view').innerHTML=`
   <div class="stats">
     <div class="stat"><strong>${open.length}</strong>active claims</div>
@@ -78,6 +86,7 @@ function viewList(){
     <div class="stat"><strong>${dueWeek}</strong>tasks due in 7 days</div>
     <div class="stat"><strong>${hear}</strong>hearings in 30 days</div>
   </div>
+  ${att.length?`<div class="band"><b>Needs attention</b><div style="margin-top:8px;display:grid;gap:4px">${att.join('')}</div></div>`:''}
   <div class="bar">
     <input id="q" type="search" placeholder="Search claimant, claim #, client, carrier" value="${esc(S.q)}" aria-label="Search claims">
     <select id="st" aria-label="Status filter">${['Active','All','Open','Denied','Litigated','Settled','Closed'].map(s=>`<option ${s===S.status?'selected':''}>${s}</option>`).join('')}</select>
@@ -106,14 +115,23 @@ function viewTasks(){
   let L=S.tasks.filter(x=>!x.done&&(!S.who||x.assignee===S.who));
   L.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
   const D=S.tasks.filter(x=>x.done&&(!S.who||x.assignee===S.who)).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  const wk7=addDays(t,7);
+  const dueOk=x=>S.tduef==='Any'||(S.tduef==='Overdue'&&x.due&&x.due<t)||(S.tduef==='Today'&&x.due===t)||(S.tduef==='Week'&&x.due&&x.due>=t&&x.due<=wk7);
+  L=L.filter(dueOk);let D2=D.filter(dueOk);
+  if(S.tshow==='High'){L=L.filter(x=>x.priority==='High');D2=D2.filter(x=>x.priority==='High')}
+  const showOpen=S.tshow!=='Completed',showDone=S.tshow!=='Open';
   const G=[['Overdue',x=>x.due&&x.due<t],['Today',x=>x.due===t],['Next 7 days',x=>x.due>t&&x.due<=wk],['Later',x=>x.due>wk],['No due date',x=>!x.due]];
   $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Tasks</h1>
   <button id="gb">${S.groupby?'Group: by claim':'Group: by due date'}</button>
+  <select id="tshow" aria-label="Show">${['All','Open','Completed','High'].map(o=>`<option value="${o}" ${S.tshow===o?'selected':''}>${o==='High'?'High priority':o}</option>`).join('')}</select>
+  <select id="tduef" aria-label="Due filter">${[['Any','Any due date'],['Overdue','Overdue'],['Today','Due today'],['Week','Due this week']].map(([v,l])=>`<option value="${v}" ${S.tduef===v?'selected':''}>${l}</option>`).join('')}</select>
   <select id="who" aria-label="Assignee filter"><option value="">Everyone</option>${S.settings.team.map(p=>`<option ${p===S.who?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
-  ${S.groupby?(()=>{const byC={};L.forEach(x=>{(byC[x.claimId]=byC[x.claimId]||[]).push(x)});const ks=Object.keys(byC).sort((a,b)=>String((claimById(a)||{}).claimant||'').localeCompare(String((claimById(b)||{}).claimant||'')));return ks.length?ks.map(k=>{const c=claimById(k);return `<div class="grp">${esc(c?c.claimant||'Claim':'Claim')} · ${byC[k].length}</div>`+byC[k].map(x=>taskRow(x)).join('')}).join(''):'<div class="empty">Nothing open. Nice.</div>'})()
+  ${!showOpen?'':S.groupby?(()=>{const byC={};L.forEach(x=>{(byC[x.claimId]=byC[x.claimId]||[]).push(x)});const ks=Object.keys(byC).sort((a,b)=>String((claimById(a)||{}).claimant||'').localeCompare(String((claimById(b)||{}).claimant||'')));return ks.length?ks.map(k=>{const c=claimById(k);return `<div class="grp">${esc(c?c.claimant||'Claim':'Claim')} · ${byC[k].length}</div>`+byC[k].map(x=>taskRow(x)).join('')}).join(''):'<div class="empty">Nothing open. Nice.</div>'})()
   :L.length?G.map(([g,f])=>{const T=L.filter(f);return T.length?`<div class="grp">${g} · ${T.length}</div>`+T.map(taskRow).join(''):''}).join(''):'<div class="empty">Nothing open. Nice.</div>'}
-  ${D.length?`<div class="grp">Completed · ${D.length}</div>`+D.map(x=>taskRow(x)).join(''):''}`;
+  ${showDone&&D2.length?`<div class="grp">Completed · ${D2.length}</div>`+D2.map(x=>taskRow(x)).join(''):''}`;
   $('#who').onchange=e=>{S.who=e.target.value;render(true)};
+  $('#tshow').onchange=e=>{S.tshow=e.target.value;render(true)};
+  $('#tduef').onchange=e=>{S.tduef=e.target.value;render(true)};
   $('#gb').onclick=()=>{S.groupby=!S.groupby;render(true)};
   bindTasks();
 }
@@ -153,7 +171,14 @@ function viewClaim(id){
   ({overview:paneOverview,tasks:paneTasks,activity:paneActivity,docs:paneDocs,contacts:paneContacts,time:paneTime,summary:paneSummary})[S.tab](c);
 }
 function paneOverview(c){
-  $('#pane').innerHTML=`<div class="grid">${F.filter(f=>f[0]!=='emailTag').map(([k,l,ty])=>`<div class="kv"><span>${l}</span>${ty==='date'?esc(fmt(c[k])):ty==='money'&&c[k]!==''&&c[k]!=null?esc(usd(c[k])):esc(c[k])||'<span class="mute">–</span>'}</div>`).join('')}<div class="kv"><span>Total incurred</span><b>${esc(usd(incurred(c)))}</b></div></div>
+  const ot2=cTasks(c.id).filter(x=>!x.done).length,unb=cTime(c.id).filter(x=>!x.billed).reduce((a,x)=>a+Number(x.amount||0),0);
+  $('#pane').innerHTML=`<div class="stats">
+    <div class="stat"><strong>${esc(c.phase||'Active')}</strong>phase</div>
+    <div class="stat"><strong>${c.hearing?esc(fmt(c.hearing)):'None'}</strong>next hearing</div>
+    <div class="stat"><strong>${ot2}</strong>open tasks</div>
+    <div class="stat"><strong>${esc(usd(incurred(c)))}</strong>total incurred</div>
+    <div class="stat"><strong>${esc(usd(unb))}</strong>unbilled time</div>
+  </div><div class="grid">${F.filter(f=>f[0]!=='emailTag').map(([k,l,ty])=>`<div class="kv"><span>${l}</span>${ty==='date'?esc(fmt(c[k])):ty==='money'&&c[k]!==''&&c[k]!=null?esc(usd(c[k])):esc(c[k])||'<span class="mute">–</span>'}</div>`).join('')}<div class="kv"><span>Total incurred</span><b>${esc(usd(incurred(c)))}</b></div></div>
   <h2>Key facts and strategy</h2><div class="facts">${esc(c.facts)||'<span class="mute">Nothing yet. Use Edit claim to add facts, defenses and strategy.</span>'}</div>
   ${c.summary?`<h2>Last summary <span class="small mute">${esc(new Date(c.summaryAt).toLocaleString())}</span></h2><div class="out">${esc(c.summary)}</div>`:''}
   <div class="btns" style="justify-content:flex-start;margin-top:24px"><button id="delc">Delete claim</button></div>`;
@@ -180,14 +205,23 @@ function paneActivity(c){
 }
 function paneDocs(c){
   const L=S.files.filter(f=>f.claimId===c.id);
-  $('#pane').innerHTML=`<form class="bar" id="uf"><input id="u_file" type="file" multiple aria-label="Choose files"><button class="pri">Upload</button></form>
+  const flds=[...new Set(L.map(f=>f.folder||''))].sort((a,b)=>String(a).localeCompare(String(b)));
+  const named=flds.filter(Boolean);
+  const mvOpts=f=>`<option value="">No folder</option>`+named.map(n=>`<option ${n===(f.folder||'')?'selected':''}>${esc(n)}</option>`).join('');
+  $('#pane').innerHTML=`<form class="bar" id="uf"><input id="u_file" type="file" multiple aria-label="Choose files">
+  <select id="u_folder" aria-label="Folder"><option value="">No folder</option>${named.map(n=>`<option>${esc(n)}</option>`).join('')}<option value="__new">New folder…</option></select>
+  <input id="u_newfolder" placeholder="New folder name" aria-label="New folder name" style="display:none">
+  <button class="pri">Upload</button></form>
   <p class="small mute">Up to 25 MB each. Paste the important parts of a document into Emails & notes if you want them in the summary: Claude sees file names here, not their contents.</p>
-  ${L.length?L.map(f=>`<div class="act"><a href="/api/cs/file/${esc(f.id)}"><b>${esc(f.name)}</b></a> <span class="small mute">${esc(new Date(f.createdAt).toLocaleDateString())} · ${esc((f.size/1048576).toFixed(2))} MB</span><button class="x" data-df="${esc(f.id)}" aria-label="Delete document" style="float:right">✕</button></div>`).join(''):'<div class="empty">No documents yet.</div>'}`;
+  ${L.length?flds.map(fd=>{const G=L.filter(f=>(f.folder||'')===fd);return `<div class="grp">${fd?'Folder: '+esc(fd):'No folder'} · ${G.length}</div>`+G.map(f=>`<div class="act"><a href="/api/cs/file/${esc(f.id)}"><b>${esc(f.name)}</b></a> <span class="small mute">${esc(new Date(f.createdAt).toLocaleDateString())} · ${esc((f.size/1048576).toFixed(2))} MB</span><button class="x" data-df="${esc(f.id)}" aria-label="Delete document" style="float:right">✕</button><select data-mv="${esc(f.id)}" aria-label="Move to folder" style="width:auto;float:right;margin-right:6px">${mvOpts(f)}</select></div>`).join('')}).join(''):'<div class="empty">No documents yet.</div>'}`;
+  $('#u_folder').onchange=e=>{$('#u_newfolder').style.display=e.target.value==='__new'?'':'none'};
   $('#uf').onsubmit=async e=>{e.preventDefault();const F=[...$('#u_file').files];if(!F.length)return toast('Choose a file first.');
-    const b=$('#uf button');b.disabled=true;b.textContent='Uploading…';
-    try{for(const f of F){const d=new FormData();d.append('file',f);await api('POST','files/'+c.id,d)}toast('Uploaded')}catch(x){err(x)}
+    let folder=$('#u_folder').value;if(folder==='__new')folder=$('#u_newfolder').value.trim();
+    const b=$('#uf button.pri');b.disabled=true;b.textContent='Uploading…';
+    try{for(const f of F){const d=new FormData();d.append('file',f);if(folder)d.append('folder',folder);await api('POST','files/'+c.id,d)}toast('Uploaded')}catch(x){err(x)}
     document.activeElement.blur();await refresh();render(true)};
   document.querySelectorAll('[data-df]').forEach(b=>b.onclick=()=>confirmBox('Delete this document?',async()=>{await api('DELETE','file/'+b.dataset.df);await refresh()}));
+  document.querySelectorAll('[data-mv]').forEach(s=>s.onchange=async()=>{try{await api('POST','file/'+s.dataset.mv+'/folder',{folder:s.value});toast(s.value?'Moved to '+s.value:'Moved out of folder')}catch(x){err(x)}await refresh();render(true)});
 }
 function paneSummary(c){
   const s=S.sum[c.id],a=S.ask[c.id];
