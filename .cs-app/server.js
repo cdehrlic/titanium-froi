@@ -56,6 +56,7 @@ module.exports = function csApp(isCSHost) {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS cs_docs(col text, id text, data jsonb NOT NULL, updated_at timestamptz DEFAULT now(), PRIMARY KEY(col,id));
       CREATE TABLE IF NOT EXISTS cs_files(id text PRIMARY KEY, claim_id text NOT NULL, name text NOT NULL, size int NOT NULL, data bytea NOT NULL, created_at timestamptz DEFAULT now());
+      ALTER TABLE cs_files ADD COLUMN IF NOT EXISTS folder text DEFAULT '';
       CREATE TABLE IF NOT EXISTS cs_sessions(hash bytea PRIMARY KEY, expires timestamptz NOT NULL);
       CREATE TABLE IF NOT EXISTS cs_auth(k text PRIMARY KEY, secret text NOT NULL, confirmed boolean DEFAULT false, last_step bigint DEFAULT 0);
       CREATE TABLE IF NOT EXISTS cs_audit(at timestamptz DEFAULT now(), ip text, action text, detail text);`);
@@ -142,7 +143,7 @@ module.exports = function csApp(isCSHost) {
   r.get('/api/cs/state', wrap(async (req, res) => {
     const out = { files: [], ai: !!env.ANTHROPIC_API_KEY }; COLS.forEach(c => out[c] = {});
     (await pool.query('SELECT col,id,data FROM cs_docs')).rows.forEach(d => { if (out[d.col]) out[d.col][d.id] = d.data; });
-    out.files = (await pool.query('SELECT id,claim_id AS "claimId",name,size,created_at AS "createdAt" FROM cs_files ORDER BY created_at DESC')).rows;
+    out.files = (await pool.query('SELECT id,claim_id AS "claimId",name,size,created_at AS "createdAt",folder FROM cs_files ORDER BY created_at DESC')).rows;
     res.json(out);
   }));
   const okId = s => /^[A-Za-z0-9_-]{1,64}$/.test(s);
@@ -178,7 +179,8 @@ module.exports = function csApp(isCSHost) {
     if (!req.file) return res.status(400).json({ error: 'Choose a file first.' });
     if (!(await pool.query("SELECT 1 FROM cs_docs WHERE col='claims' AND id=$1", [req.params.claim])).rowCount) return res.status(404).json({ error: 'That claim no longer exists.' });
     const name = Buffer.from(req.file.originalname, 'latin1').toString('utf8').replace(/[\u0000-\u001f\\/]/g, '_').slice(0, 200) || 'file';
-    await pool.query('INSERT INTO cs_files(id,claim_id,name,size,data) VALUES($1,$2,$3,$4,$5)', [id, req.params.claim, name, req.file.size, req.file.buffer]);
+    const folder = String((req.body && req.body.folder) || '').replace(/[\u0000-\u001f\\/]/g, '_').slice(0, 80);
+    await pool.query('INSERT INTO cs_files(id,claim_id,name,size,data,folder) VALUES($1,$2,$3,$4,$5,$6)', [id, req.params.claim, name, req.file.size, req.file.buffer, folder]);
     audit(req, 'upload', id); res.json({ ok: true });
   }));
   r.get('/api/cs/file/:id', wrap(async (req, res) => {
@@ -187,6 +189,11 @@ module.exports = function csApp(isCSHost) {
     audit(req, 'download', req.params.id);
     res.set('Content-Disposition', `attachment; filename="${f.name.replace(/[^\w. -]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`)
       .type('application/octet-stream').send(f.data);
+  }));
+  r.post('/api/cs/file/:id/folder', wrap(async (req, res) => {
+    const folder = String((req.body || {}).folder || '').replace(/[\u0000-\u001f\\/]/g, '_').slice(0, 80);
+    await pool.query('UPDATE cs_files SET folder=$1 WHERE id=$2', [folder, req.params.id]);
+    res.json({ ok: true });
   }));
   r.delete('/api/cs/file/:id', wrap(async (req, res) => {
     await pool.query('DELETE FROM cs_files WHERE id=$1', [req.params.id]);
