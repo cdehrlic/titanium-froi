@@ -28,7 +28,7 @@ const fmt=d=>d?new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',da
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3200)};
 
 let db=null,sample=null;
-const S={claims:[],tasks:[],notes:[],time:[],contacts:[],files:[],settings:{baseEmail:'info@comp-shield.com',team:['Chad'],rate:0},got:{},tab:'overview',q:'',status:'Active',who:'',sum:{},ask:{},feed:'All',cal:''};
+const S={claims:[],tasks:[],notes:[],time:[],contacts:[],files:[],settings:{baseEmail:'info@comp-shield.com',team:['Chad'],rate:0},got:{},tab:'overview',q:'',status:'Active',who:'',sum:{},ask:{},feed:'All',cal:'',groupby:false};
 
 const PHASES=['New','Intake','Investigation','Active','Litigation','Settlement','Monitoring','Closed','Archived'];
 const F=[['claimant','Claimant'],['claimNo','Carrier claim #'],['wcbNo','WCB / board #'],['client','Client / employer'],['carrier','Carrier / TPA'],['adjuster','Adjuster'],['adjContact','Adjuster email / phone'],['state','Jurisdiction'],['doi','Date of injury','date'],['injury','Injury / body parts'],['type','Claim type',['Lost time','Medical only','GL','Other']],['status','Status',['Open','Denied','Litigated','Settled','Closed']],['phase','Phase',PHASES],['attorney','Claimant attorney'],['defense','Defense counsel'],['hearing','Next hearing','date'],['handler','Handler','team'],['indPaid','Indemnity paid ($)','money'],['medPaid','Medical paid ($)','money'],['indRes','Indemnity reserve remaining ($)','money'],['medRes','Medical reserve remaining ($)','money'],['rate','Hourly rate ($, blank = default)','money'],['emailTag','Email tag (defaults to claim #)']];
@@ -58,6 +58,7 @@ function render(force){
   if(h==='tasks')return viewTasks();
   if(h==='feed')return viewFeed();
   if(h==='calendar')return viewCalendar();
+  if(h==='timesheet')return viewTimesheet();
   if(h==='billing')return viewBilling();
   if(h==='settings')return viewSettings();
   viewList();
@@ -107,10 +108,13 @@ function viewTasks(){
   const D=S.tasks.filter(x=>x.done&&(!S.who||x.assignee===S.who)).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   const G=[['Overdue',x=>x.due&&x.due<t],['Today',x=>x.due===t],['Next 7 days',x=>x.due>t&&x.due<=wk],['Later',x=>x.due>wk],['No due date',x=>!x.due]];
   $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Tasks</h1>
+  <button id="gb">${S.groupby?'Group: by claim':'Group: by due date'}</button>
   <select id="who" aria-label="Assignee filter"><option value="">Everyone</option>${S.settings.team.map(p=>`<option ${p===S.who?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
-  ${L.length?G.map(([g,f])=>{const T=L.filter(f);return T.length?`<div class="grp">${g} · ${T.length}</div>`+T.map(taskRow).join(''):''}).join(''):'<div class="empty">Nothing open. Nice.</div>'}
+  ${S.groupby?(()=>{const byC={};L.forEach(x=>{(byC[x.claimId]=byC[x.claimId]||[]).push(x)});const ks=Object.keys(byC).sort((a,b)=>String((claimById(a)||{}).claimant||'').localeCompare(String((claimById(b)||{}).claimant||'')));return ks.length?ks.map(k=>{const c=claimById(k);return `<div class="grp">${esc(c?c.claimant||'Claim':'Claim')} · ${byC[k].length}</div>`+byC[k].map(x=>taskRow(x)).join('')}).join(''):'<div class="empty">Nothing open. Nice.</div>'})()
+  :L.length?G.map(([g,f])=>{const T=L.filter(f);return T.length?`<div class="grp">${g} · ${T.length}</div>`+T.map(taskRow).join(''):''}).join(''):'<div class="empty">Nothing open. Nice.</div>'}
   ${D.length?`<div class="grp">Completed · ${D.length}</div>`+D.map(x=>taskRow(x)).join(''):''}`;
   $('#who').onchange=e=>{S.who=e.target.value;render(true)};
+  $('#gb').onclick=()=>{S.groupby=!S.groupby;render(true)};
   bindTasks();
 }
 function taskRow(x,inClaim){
@@ -281,6 +285,16 @@ function viewCalendar(){
   $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Calendar</h1><button id="cp">&lt; ${esc(prev.toLocaleDateString('en-US',{month:'short'}))}</button><b>${esc(first.toLocaleDateString('en-US',{month:'long',year:'numeric'}))}</b><button id="cn">${esc(next.toLocaleDateString('en-US',{month:'short'}))} &gt;</button><button id="ct">Today</button></div>
   <div class="cal">${cells}</div><p class="small mute" style="margin-top:10px">Open task due dates and claim hearings. Click an item to open the claim.</p>`;
   $('#cp').onclick=()=>{S.cal=ym(prev);render(true)};$('#cn').onclick=()=>{S.cal=ym(next);render(true)};$('#ct').onclick=()=>{S.cal=today().slice(0,7);render(true)};
+}
+
+function viewTimesheet(){
+  const L=[...S.time].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created||0)-(a.created||0)).slice(0,200);
+  const hrs=L.reduce((a,x)=>a+Number(x.hours||0),0),amt=L.reduce((a,x)=>a+Number(x.amount||0),0);
+  const unb=L.filter(x=>!x.billed).reduce((a,x)=>a+Number(x.amount||0),0);
+  let lastD='';
+  $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Timesheet</h1><span class="mute">${esc(hrs.toFixed(1))} hours · ${esc(usd(amt))} total · ${esc(usd(unb))} unbilled</span></div>
+  ${L.length?L.map(x=>{const h=x.date!==lastD?`<div class="grp">${esc(fmt(x.date))}</div>`:'';lastD=x.date;return h+timeRow(x)}).join(''):'<div class="empty">No time logged yet. Log time from the Time & billing tab in a claim.</div>'}`;
+  bindTime();
 }
 
 function viewBilling(){
