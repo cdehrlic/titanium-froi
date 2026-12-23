@@ -28,9 +28,10 @@ const fmt=d=>d?new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',da
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3200)};
 
 let db=null,sample=null;
-const S={claims:[],tasks:[],notes:[],time:[],files:[],settings:{baseEmail:'info@comp-shield.com',team:['Chad'],rate:0},got:{},tab:'overview',q:'',status:'Active',who:'',sum:{},ask:{}};
+const S={claims:[],tasks:[],notes:[],time:[],contacts:[],files:[],settings:{baseEmail:'info@comp-shield.com',team:['Chad'],rate:0},got:{},tab:'overview',q:'',status:'Active',who:'',sum:{},ask:{},feed:'All',cal:''};
 
-const F=[['claimant','Claimant'],['claimNo','Carrier claim #'],['wcbNo','WCB / board #'],['client','Client / employer'],['carrier','Carrier / TPA'],['adjuster','Adjuster'],['adjContact','Adjuster email / phone'],['state','Jurisdiction'],['doi','Date of injury','date'],['injury','Injury / body parts'],['type','Claim type',['Lost time','Medical only','GL','Other']],['status','Status',['Open','Denied','Litigated','Settled','Closed']],['attorney','Claimant attorney'],['defense','Defense counsel'],['hearing','Next hearing','date'],['handler','Handler','team'],['indPaid','Indemnity paid ($)','money'],['medPaid','Medical paid ($)','money'],['indRes','Indemnity reserve remaining ($)','money'],['medRes','Medical reserve remaining ($)','money'],['rate','Hourly rate ($, blank = default)','money'],['emailTag','Email tag (defaults to claim #)']];
+const PHASES=['New','Intake','Investigation','Active','Litigation','Settlement','Monitoring','Closed','Archived'];
+const F=[['claimant','Claimant'],['claimNo','Carrier claim #'],['wcbNo','WCB / board #'],['client','Client / employer'],['carrier','Carrier / TPA'],['adjuster','Adjuster'],['adjContact','Adjuster email / phone'],['state','Jurisdiction'],['doi','Date of injury','date'],['injury','Injury / body parts'],['type','Claim type',['Lost time','Medical only','GL','Other']],['status','Status',['Open','Denied','Litigated','Settled','Closed']],['phase','Phase',PHASES],['attorney','Claimant attorney'],['defense','Defense counsel'],['hearing','Next hearing','date'],['handler','Handler','team'],['indPaid','Indemnity paid ($)','money'],['medPaid','Medical paid ($)','money'],['indRes','Indemnity reserve remaining ($)','money'],['medRes','Medical reserve remaining ($)','money'],['rate','Hourly rate ($, blank = default)','money'],['emailTag','Email tag (defaults to claim #)']];
 const ACTIVE=['Open','Denied','Litigated'];
 
 const claimEmail=c=>{const [l,d]=String(S.settings.baseEmail||'').split('@');const tag=String(c.emailTag||c.claimNo||c.id).replace(/[^A-Za-z0-9-]/g,'');return l&&d?`${l}+${tag}@${d}`:''};
@@ -40,6 +41,7 @@ const nextTask=id=>cTasks(id).filter(t=>!t.done).sort((a,b)=>(a.due||'9999').loc
 const usd=n=>Number(n||0).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const incurred=c=>['indPaid','medPaid','indRes','medRes'].reduce((a,k)=>a+Number(c[k]||0),0);
 const cTime=id=>S.time.filter(x=>x.claimId===id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created||0)-(a.created||0));
+const cContacts=id=>S.contacts.filter(x=>x.claimId===id);
 const rateOf=c=>c.rate!==''&&c.rate!=null?Number(c.rate):Number(S.settings.rate||0);
 const claimById=id=>S.claims.find(c=>c.id===id);
 
@@ -54,6 +56,8 @@ function render(force){
   if(!db){$('#view').innerHTML='<p class="mute">Connecting to the claims database…</p>';return}
   if(h.startsWith('c-'))return viewClaim(h.slice(2));
   if(h==='tasks')return viewTasks();
+  if(h==='feed')return viewFeed();
+  if(h==='calendar')return viewCalendar();
   if(h==='billing')return viewBilling();
   if(h==='settings')return viewSettings();
   viewList();
@@ -93,7 +97,7 @@ function rows(){
     <div><div class="t">${esc(c.claimant||'Unnamed claimant')}</div><div class="small mute">${esc(c.claimNo||'No claim #')}${c.doi?' · DOI '+esc(fmt(c.doi)):''}</div></div>
     <div class="hide"><div>${esc(c.client)}</div><div class="small mute">${esc(c.carrier)}${c.handler?' · '+esc(c.handler):''}</div></div>
     <div class="hide small">${n?`<span class="${n.due&&n.due<t?'over':''}">${esc(n.title)}${n.due?' ('+esc(fmt(n.due))+')':''}</span>`:'<span class="mute">No open tasks</span>'}${c.hearing&&c.hearing>=t?`<div class="mute">Hearing ${esc(fmt(c.hearing))}</div>`:''}</div>
-    <div><span class="chip ${esc(c.status)}">${esc(c.status||'Open')}</span></div></a>`}).join(''):`<div class="empty">${S.claims.length?'No claims match.':'No claims yet. Add your first one with New claim.'}</div>`;
+    <div>${c.phase?`<span class="chip">${esc(c.phase)}</span> `:''}<span class="chip ${esc(c.status)}">${esc(c.status||'Open')}</span></div></a>`}).join(''):`<div class="empty">${S.claims.length?'No claims match.':'No claims yet. Add your first one with New claim.'}</div>`;
 }
 
 function viewTasks(){
@@ -112,11 +116,13 @@ function viewTasks(){
 function taskRow(x,inClaim){
   const c=claimById(x.claimId),t=today();
   return `<div class="task ${x.done?'done':''}"><input type="checkbox" data-tid="${esc(x.id)}" ${x.done?'checked':''} aria-label="Mark done">
-  <div class="grow"><div class="ttl">${esc(x.title)}</div><div class="small mute">${x.due?`<span class="${!x.done&&x.due<t?'over':''}">Due ${esc(fmt(x.due))}</span>`:'No due date'}${x.assignee?' · '+esc(x.assignee):''}${!inClaim&&c?` · <a href="#c-${esc(c.id)}">${esc(c.claimant)} ${esc(c.claimNo||'')}</a>`:''}</div></div>
+  <div class="grow"><div class="ttl">${x.priority==='High'?'<span class="pill">High priority</span> ':''}${esc(x.title)}</div><div class="small mute">${x.due?`<span class="${!x.done&&x.due<t?'over':''}">Due ${esc(fmt(x.due))}</span>`:'No due date'}${x.assignee?' · '+esc(x.assignee):''}${!inClaim&&c?` · <a href="#c-${esc(c.id)}">${esc(c.claimant)} ${esc(c.claimNo||'')}</a>`:''}${x.done&&x.doneAt?` · Completed ${esc(new Date(x.doneAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))}`:''}</div></div>
+  <button class="x" data-pri="${esc(x.id)}" aria-label="Toggle high priority" title="Toggle high priority">${x.priority==='High'?'★':'☆'}</button>
   <button class="x" data-del="${esc(x.id)}" aria-label="Delete task">✕</button></div>`;
 }
 function bindTasks(){
   document.querySelectorAll('[data-tid]').forEach(b=>b.onchange=()=>db.doc('tasks/'+b.dataset.tid).update({done:b.checked,doneAt:b.checked?Date.now():null}).catch(err));
+  document.querySelectorAll('[data-pri]').forEach(b=>b.onclick=()=>{const x=S.tasks.find(t=>t.id===b.dataset.pri);db.doc('tasks/'+b.dataset.pri).update({priority:x&&x.priority==='High'?'':'High'}).catch(err)});
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>confirmBox('Delete this task?',()=>db.doc('tasks/'+b.dataset.del).delete().catch(err)));
 }
 
@@ -130,15 +136,17 @@ function viewClaim(id){
     <div class="small"><a href="#claims">← All claims</a></div>
     <h1>${esc(c.claimant||'Unnamed claimant')}</h1>
     <div class="mute">${esc([c.claimNo,c.client,c.carrier,c.state].filter(Boolean).join(' · '))} <span class="chip ${esc(c.status)}">${esc(c.status||'Open')}</span></div>
+    <div style="margin-top:10px"><span class="small mute">Phase</span> <select id="ph" style="width:auto" aria-label="Phase">${PHASES.map(p=>`<option ${p===(c.phase||'Active')?'selected':''}>${p}</option>`).join('')}</select></div>
     <div class="mailbox">${em?`<code id="em">${esc(em)}</code><button id="cp">Copy claim email</button>`:'<span class="mute small">Set your base email in Settings to get a claim email.</span>'}
     <button id="ed">Edit claim</button></div>
   </div>
-  <div class="tabs" role="tablist">${[['overview','Overview'],['tasks',`Tasks (${ot})`],['activity','Emails & notes'],['docs','Documents'],['time','Time & billing'],['summary','Summary']].map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="tabs" role="tablist">${[['overview','Overview'],['tasks',`Tasks (${ot})`],['activity','Emails & notes'],['docs','Documents'],['contacts','Contacts'],['time','Time & billing'],['summary','Summary']].map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?'on':''}">${l}</button>`).join('')}</div>
   <div id="pane"></div>`;
   if($('#cp'))$('#cp').onclick=()=>{navigator.clipboard.writeText(em).then(()=>toast('Copied '+em)).catch(()=>{const r=document.createRange();r.selectNodeContents($('#em'));getSelection().removeAllRanges();getSelection().addRange(r);toast('Selected. Copy it from here.')})};
   $('#ed').onclick=()=>editClaim(c);
+  $('#ph').onchange=e=>db.doc('claims/'+c.id).update({phase:e.target.value}).then(()=>toast('Phase set to '+e.target.value)).catch(err);
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;render(true)});
-  ({overview:paneOverview,tasks:paneTasks,activity:paneActivity,docs:paneDocs,time:paneTime,summary:paneSummary})[S.tab](c);
+  ({overview:paneOverview,tasks:paneTasks,activity:paneActivity,docs:paneDocs,contacts:paneContacts,time:paneTime,summary:paneSummary})[S.tab](c);
 }
 function paneOverview(c){
   $('#pane').innerHTML=`<div class="grid">${F.filter(f=>f[0]!=='emailTag').map(([k,l,ty])=>`<div class="kv"><span>${l}</span>${ty==='date'?esc(fmt(c[k])):ty==='money'&&c[k]!==''&&c[k]!=null?esc(usd(c[k])):esc(c[k])||'<span class="mute">–</span>'}</div>`).join('')}<div class="kv"><span>Total incurred</span><b>${esc(usd(incurred(c)))}</b></div></div>
@@ -151,10 +159,10 @@ function paneOverview(c){
 function paneTasks(c){
   const T=cTasks(c.id).sort((a,b)=>(a.done-b.done)||(a.due||'9999').localeCompare(b.due||'9999'));
   $('#pane').innerHTML=`<form class="addt" id="tf"><input id="t_title" placeholder="New task, e.g. Request PH16.2 confirmation" required aria-label="Task">
-  <input id="t_due" type="date" aria-label="Due date"><select id="t_who" aria-label="Assign to"><option value="">Unassigned</option>${S.settings.team.map(p=>`<option ${p===c.handler?'selected':''}>${esc(p)}</option>`).join('')}</select><button class="pri">Add</button></form>
+  <input id="t_due" type="date" aria-label="Due date"><select id="t_who" aria-label="Assign to"><option value="">Unassigned</option>${S.settings.team.map(p=>`<option ${p===c.handler?'selected':''}>${esc(p)}</option>`).join('')}</select><select id="t_pri" aria-label="Priority"><option value="">Normal</option><option>High</option></select><button class="pri">Add</button></form>
   ${T.length?T.map(x=>taskRow(x,true)).join(''):'<div class="empty">No tasks on this claim.</div>'}`;
   $('#tf').onsubmit=e=>{e.preventDefault();const title=$('#t_title').value.trim();if(!title)return;
-    const id=uid('t');db.doc('tasks/'+id).set({id,claimId:c.id,title,due:$('#t_due').value||'',assignee:$('#t_who').value,done:false,created:Date.now()}).then(()=>{$('#t_title').value='';$('#t_due').value='';$('#t_title').blur()}).catch(err)};
+    const id=uid('t');db.doc('tasks/'+id).set({id,claimId:c.id,title,due:$('#t_due').value||'',assignee:$('#t_who').value,priority:$('#t_pri').value,done:false,created:Date.now()}).then(()=>{$('#t_title').value='';$('#t_due').value='';$('#t_title').blur()}).catch(err)};
   bindTasks();
 }
 function paneActivity(c){
@@ -217,6 +225,64 @@ function paneTime(c){
     const id=uid('b');db.doc('time/'+id).set({id,claimId:c.id,date:$('#b_date').value,desc:$('#b_desc').value.trim(),hours,flat:!!flat,rate:flat?0:rate,amount:Math.round((flat||hours*rate)*100)/100,billed:false,created:Date.now()}).then(()=>{$('#bf')&&$('#bf').reset();document.activeElement.blur();render(true)}).catch(err)};
   bindTime();
 }
+const ROLES=['Client','Carrier / TPA','Medical','Legal','Vendor','Other'];
+function paneContacts(c){
+  const L=cContacts(c.id);
+  $('#pane').innerHTML=`<form id="ctf"><div class="fg">
+  <div><label for="ct_name">Name</label><input id="ct_name" required></div>
+  <div><label for="ct_role">Role</label><select id="ct_role">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select></div>
+  <div><label for="ct_phone">Phone</label><input id="ct_phone"></div>
+  <div><label for="ct_email">Email</label><input id="ct_email"></div>
+  <div class="full"><label for="ct_note">Notes</label><input id="ct_note"></div>
+  </div><div class="btns" style="justify-content:flex-start"><button class="pri">Add contact</button></div></form>
+  ${L.length?ROLES.map(r=>{const G=L.filter(x=>(x.role||'Other')===r);return G.length?`<div class="grp">${esc(r)}</div>`+G.map(x=>`<div class="act"><b>${esc(x.name)}</b> <span class="small mute">${[x.phone,x.email].filter(Boolean).map(esc).join(' · ')}${x.note?' · '+esc(x.note):''}</span><button class="x" data-dct="${esc(x.id)}" aria-label="Delete contact" style="float:right">✕</button></div>`).join(''):''}).join(''):'<div class="empty">No contacts yet.</div>'}`;
+  $('#ctf').onsubmit=e=>{e.preventDefault();const id=uid('ct');db.doc('contacts/'+id).set({id,claimId:c.id,name:$('#ct_name').value.trim(),role:$('#ct_role').value,phone:$('#ct_phone').value.trim(),email:$('#ct_email').value.trim(),note:$('#ct_note').value.trim(),created:Date.now()}).then(()=>{document.activeElement.blur();render(true)}).catch(err)};
+  document.querySelectorAll('[data-dct]').forEach(b=>b.onclick=()=>confirmBox('Delete this contact?',()=>db.doc('contacts/'+b.dataset.dct).delete().catch(err)));
+}
+
+function viewFeed(){
+  const items=[];
+  S.notes.forEach(n=>items.push({ts:n.created||0,kind:n.kind||'Note',title:n.subject||String(n.body||'').slice(0,80)||'(no subject)',body:n.body,claim:claimById(n.claimId),who:n.who,when:n.date}));
+  S.tasks.forEach(x=>{items.push({ts:x.created||0,kind:'Task',title:'Task added: '+x.title,claim:claimById(x.claimId),who:x.assignee,when:x.due});
+    if(x.done&&x.doneAt)items.push({ts:x.doneAt,kind:'Task',title:'Task completed: '+x.title,claim:claimById(x.claimId),who:x.assignee,when:''})});
+  S.files.forEach(f=>items.push({ts:new Date(f.createdAt).getTime()||0,kind:'Document',title:f.name,claim:claimById(f.claimId),who:'',when:''}));
+  S.claims.forEach(c=>{if(c.hearing)items.push({ts:c.created||0,kind:'Deadline',title:'Hearing: '+(c.claimant||''),claim:c,who:'',when:c.hearing})});
+  items.sort((a,b)=>b.ts-a.ts);
+  const kinds=['All','Email','Call','Note','Task','Document','Deadline'];
+  const L=items.filter(i=>S.feed==='All'||i.kind===S.feed).slice(0,100);
+  const act=S.claims.filter(c=>ACTIVE.includes(c.status));
+  $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Feed</h1></div>
+  <form class="bar" id="qf"><select id="q_claim" aria-label="Claim">${act.map(c=>`<option value="${esc(c.id)}">${esc(c.claimant||'Claim')} ${esc(c.claimNo||'')}</option>`).join('')}</select>
+  <select id="q_kind" aria-label="Type"><option>Note</option><option>Email</option><option>Call</option><option>Task</option></select>
+  <input id="q_text" placeholder="Write a note, log an email or call, or add a task" required aria-label="Text"><button class="pri">Post</button></form>
+  <div class="bar">${kinds.map(k=>`<button data-fk="${k}" class="${S.feed===k?'pri':''}">${k}</button>`).join('')}</div>
+  ${L.length?L.map(i=>`<div class="act"><span class="chip">${esc(i.kind)}</span> <b>${esc(i.title)}</b> <span class="small mute">${i.when?esc(fmt(i.when)):''}${i.who?' · '+esc(i.who):''}</span>${i.claim?`<div class="small"><a href="#c-${esc(i.claim.id)}">${esc(i.claim.claimant||'Claim')} ${esc(i.claim.claimNo||'')}</a></div>`:''}${i.body?`<div class="body">${esc(String(i.body).slice(0,600))}</div>`:''}</div>`).join(''):'<div class="empty">Nothing here yet. Post the first update above.</div>'}`;
+  document.querySelectorAll('[data-fk]').forEach(b=>b.onclick=()=>{S.feed=b.dataset.fk;render(true)});
+  $('#qf').onsubmit=e=>{e.preventDefault();const cid=$('#q_claim').value,kind=$('#q_kind').value,text=$('#q_text').value.trim();if(!cid)return toast('Add a claim first.');if(!text)return;
+    const done=()=>{toast('Posted');document.activeElement.blur();render(true)};
+    if(kind==='Task'){const id=uid('t');db.doc('tasks/'+id).set({id,claimId:cid,title:text,due:'',assignee:'',done:false,created:Date.now()}).then(done).catch(err)}
+    else{const id=uid('n');db.doc('notes/'+id).set({id,claimId:cid,kind,date:today(),who:'',subject:'',body:text,created:Date.now()}).then(done).catch(err)}};
+}
+
+function viewCalendar(){
+  const cur=S.cal||today().slice(0,7);const [y,m]=cur.split('-').map(Number);
+  const first=new Date(y,m-1,1),startDow=first.getDay(),days=new Date(y,m,0).getDate();
+  const prev=new Date(y,m-2,1),next=new Date(y,m,1);
+  const ym=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  const ev={};const add=(d,txt,href,cls)=>{if(!d)return;(ev[d]=ev[d]||[]).push({txt,href,cls})};
+  S.tasks.forEach(x=>{if(x.due&&!x.done)add(x.due,x.title,'#c-'+x.claimId,'')});
+  S.claims.forEach(c=>{if(c.hearing)add(c.hearing,'Hearing: '+(c.claimant||''),'#c-'+c.id,'hear')});
+  let cells='';
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>cells+=`<div class="hd">${d}</div>`);
+  const prevDays=new Date(y,m-1,0).getDate();
+  for(let i=0;i<startDow;i++)cells+=`<div class="d dim"><div class="n">${prevDays-startDow+1+i}</div></div>`;
+  for(let d=1;d<=days;d++){const ds=cur+'-'+String(d).padStart(2,'0');cells+=`<div class="d ${ds===today()?'today':''}"><div class="n">${d}</div>${(ev[ds]||[]).map(e=>`<a class="ev ${e.cls}" href="${e.href}">${esc(e.txt)}</a>`).join('')}</div>`}
+  const tail=(startDow+days)%7;if(tail)for(let d=1;d<=7-tail;d++)cells+=`<div class="d dim"><div class="n">${d}</div></div>`;
+  $('#view').innerHTML=`<div class="bar"><h1 style="margin:0;font-size:28px;flex:1">Calendar</h1><button id="cp">&lt; ${esc(prev.toLocaleDateString('en-US',{month:'short'}))}</button><b>${esc(first.toLocaleDateString('en-US',{month:'long',year:'numeric'}))}</b><button id="cn">${esc(next.toLocaleDateString('en-US',{month:'short'}))} &gt;</button><button id="ct">Today</button></div>
+  <div class="cal">${cells}</div><p class="small mute" style="margin-top:10px">Open task due dates and claim hearings. Click an item to open the claim.</p>`;
+  $('#cp').onclick=()=>{S.cal=ym(prev);render(true)};$('#cn').onclick=()=>{S.cal=ym(next);render(true)};$('#ct').onclick=()=>{S.cal=today().slice(0,7);render(true)};
+}
+
 function viewBilling(){
   const U=S.time.filter(x=>!x.billed),G={};
   U.forEach(x=>{const k=(claimById(x.claimId)||{}).client||'No client';(G[k]=G[k]||[]).push(x)});
@@ -310,7 +376,7 @@ render(true);
   db=await claude.use('db').catch(e=>{err(e);return null});
   if(!db){clearTimeout(timer);$('#view').innerHTML='<div class="empty">Please log in again.</div>';return}
   const sub=(col)=>db.collection(col).onSnapshot(s=>{S[col]=s.docs.map(d=>{const x=d.data();return{...x,id:x.id||d.id}});S.got[col]=true;clearTimeout(timer);render()},e=>{clearTimeout(timer);err(e)});
-  sub('claims');sub('tasks');sub('notes');sub('time');
+  sub('claims');sub('tasks');sub('notes');sub('time');sub('contacts');
   db.doc('settings/main').onSnapshot(s=>{if(s.exists){const x=s.data();S.settings={...S.settings,...x,team:Array.isArray(x.team)&&x.team.length?x.team:S.settings.team}}render()},()=>{});
   render(true);
   claude.use('sample').then(s=>sample=s);
