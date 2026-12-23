@@ -16,6 +16,9 @@ const rateLimit = require('express-rate-limit');
 const COLS = ['claims', 'tasks', 'notes', 'time', 'settings'];
 const COOKIE = '__Host-cs_session';
 const HOURS = 12;
+// Authenticator step paused 2026-12-22 at the owner's request (his app would not accept the code).
+// To restore it: set TWO_FACTOR back to true and clear cs_auth once (CS_RESET_2FA=1 for one deploy) so he enrolls fresh.
+const TWO_FACTOR = false;
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 
@@ -106,6 +109,14 @@ module.exports = function csApp(isCSHost) {
     const b = req.body || {}, code = String(b.code || '').replace(/\s/g, '');
     const okE = same(String(b.email || '').trim().toLowerCase(), email), okP = same(b.password || '', pass);
     if (!okE || !okP) { audit(req, 'login failed'); return res.status(401).json({ error: 'Email or password is wrong.' }); }
+    if (!TWO_FACTOR) {
+      const t = crypto.randomBytes(32).toString('base64url');
+      await pool.query('DELETE FROM cs_sessions WHERE expires<now()');
+      await pool.query(`INSERT INTO cs_sessions VALUES($1, now() + interval '${HOURS} hours')`, [sha(t)]);
+      audit(req, 'login');
+      res.cookie(COOKIE, t, { httpOnly: true, secure: true, sameSite: 'strict', path: '/', maxAge: HOURS * 3600e3 });
+      return res.json({ ok: true });
+    }
     await pool.query("INSERT INTO cs_auth(k,secret) VALUES('owner',$1) ON CONFLICT DO NOTHING", [newSecret()]);
     const a = (await pool.query("SELECT * FROM cs_auth WHERE k='owner'")).rows[0];
     if (!code) {
