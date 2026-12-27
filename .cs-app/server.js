@@ -18,7 +18,7 @@ const COOKIE = '__Host-cs_session';
 const HOURS = 12;
 // Authenticator step paused 2026-12-22 at the owner's request (his app would not accept the code).
 // To restore it: set TWO_FACTOR back to true and clear cs_auth once (CS_RESET_2FA=1 for one deploy) so he enrolls fresh.
-const TWO_FACTOR = false;
+const TWO_FACTOR = true;
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 
